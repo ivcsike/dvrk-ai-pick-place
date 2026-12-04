@@ -1,0 +1,16 @@
+# Pick & Place action a dVRK PSM-hez.
+# Minden pozicio a PSM bazis koordinata-rendszeren (alapbol PSM1_base_link) ertendo, meterben.
+
+# ---- Goal (cel) ----
+geometry_msgs/Point pick_position     # ahonnan a targyat fel kell venni
+geometry_msgs/Point place_position    # ahova le kell rakni
+---
+# ---- Result (eredmeny) ----
+bool success
+string message
+---
+# ---- Feedback (visszajelzes futas kozben) ----
+string phase          # az aktualis fazis neve, pl. "approach_pick", "grasp"
+uint8 phase_index     # hanyadik fazisnal tart (0-tol)
+uint8 phase_count     # osszes fazis szama
+float32 progress      # teljes keszultseg 0.0 .. 1.0

@@ -1,0 +1,36 @@
+# Paraméterek. A launch fájl a psm_ns / frame_id értékeket az "arm" argumentum
+# alapján felülírja, a többit itt lehet hangolni (újrabuild nem kell, ha
+# --symlink-install-lal buildeltél).
+
+dvrk_marker_server:
+  ros__parameters:
+    object_position: [-0.05, 0.08, -0.14]   # a 4. gyakorlat dummy targetje PSM1_base_link-ben
+    place_position: [0.03, 0.05, -0.14]
+    object_radius: 0.004          # m
+    grasp_radius: 0.008           # m, ennyire kell megközelíteni a megfogáshoz
+    jaw_closed_threshold: 0.3     # rad, ez alatt "zárt" a csipesz
+    jaw_open_threshold: 0.5       # rad, e fölött "nyitott" (hiszterézis)
+    floor_z: -0.14                # m, a tálca szintje (a tárgy középpontja)
+    gravity: 9.81
+    rate: 50.0
+    marker_update_rate: 10.0      # Hz, a megfogott gömb RViz-frissítése (WSL alatt ne legyen sok)
+
+psm_pick_place:
+  ros__parameters:
+    speed: 0.02                   # m/s
+    jaw_speed: 1.0                # rad/s
+    dt: 0.01                      # s
+    approach_height: 0.02         # m
+    jaw_open_angle: 0.8           # rad
+    jaw_closed_angle: 0.0         # rad
+    settle_time: 0.3              # s
+    home_position: [0.0, 0.0, -0.12]
+
+fake_psm:
+  ros__parameters:
+    cp_msg_type: transform        # 'pose' vagy 'transform'
+    rate: 100.0
+    max_speed: 0.2
+    max_jaw_speed: 4.0
+    initial_position: [0.0, 0.0, -0.12]
+    initial_jaw: 0.0
