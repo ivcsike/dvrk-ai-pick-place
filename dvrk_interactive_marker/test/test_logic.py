@@ -115,32 +115,10 @@ def test_hysteresis_validation():
 
 # ------------------------------------------- teljes pick & place, ROS nelkul
 def _simulate_pick_place(obj_start, place, lag_steps=0):
-    """A psm_pick_place mozgaslogikajat es a fake PSM-et utanozza."""
-    from dvrk_interactive_marker.pick_place_plan import plan_pick_place
-    obj = GraspableObject(obj_start, floor_z=-0.14)
-    cmd_pos, cmd_jaw = np.array([0.0, 0.0, -0.12]), 0.0
-    history = [(cmd_pos.copy(), cmd_jaw)] * (lag_steps + 1)
-    dt = 0.01
-
-    def step(pos, jaw):
-        history.append((pos.copy(), jaw))
-        meas_pos, meas_jaw = history[-1 - lag_steps]   # kesleltetett "mert" ertek
-        obj.update(meas_pos, meas_jaw, dt)
-
-    for _name, kind, target in plan_pick_place(obj_start, place):
-        if kind == 'tcp':
-            for p in linear_trajectory(cmd_pos, target, 0.02, dt):
-                cmd_pos = p
-                step(cmd_pos, cmd_jaw)
-        else:
-            for a in scalar_trajectory(cmd_jaw, target, 1.0, dt):
-                cmd_jaw = a
-                step(cmd_pos, cmd_jaw)
-            for _ in range(30):          # settle_time = 0.3 s
-                step(cmd_pos, cmd_jaw)
-    for _ in range(200):
-        step(cmd_pos, cmd_jaw)
-    return obj
+    """A psm_pick_place mozgaslogikajat es a fake PSM-et utanozza
+    (a kod most mar a ROS nelkuli sim_core modulban van)."""
+    from dvrk_interactive_marker.sim_core import simulate_pick_place
+    return simulate_pick_place(obj_start, place, lag_steps=lag_steps)
 
 
 def test_full_pick_place_moves_object_to_target():
