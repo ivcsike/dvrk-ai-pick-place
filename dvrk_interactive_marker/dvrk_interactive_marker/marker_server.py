@@ -60,7 +60,7 @@ class MarkerServer(Node):
         p('gravity', 9.81)
         p('rate', 50.0)                              # Hz
         p('tcp_offset', [0.0, 0.0, 0.0])             # m, measured_cp -> csipesz hegye
-        p('marker_update_rate', 10.0)                # Hz, a megfogott gomb RViz-frissitese
+        p('marker_update_rate', 50.0)                # Hz, a megfogott gomb RViz-frissitese
 
         g = self.get_parameter
         self.frame = g('frame_id').value
@@ -230,8 +230,11 @@ class MarkerServer(Node):
     def on_action_result(self, future):
         res = future.result().result
         self._goal_handle = None
-        log = self.get_logger().info if res.success else self.get_logger().warn
-        log(f'Pick & place eredmeny: {res.message}')
+        msg = f'Pick & place eredmeny: {res.message}'
+        if res.success:
+            self.get_logger().info(msg)
+        else:
+            self.get_logger().warn(msg)
 
     def on_menu_cancel(self, _fb):
         if self._goal_handle is not None:
