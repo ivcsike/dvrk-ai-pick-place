@@ -66,6 +66,7 @@ class NlCommandNode(Node):
                     for name in ('pick_place', 'cancel', 'release', 'reset')}
         self.srv['set_grasp_mode'] = self.create_client(SetBool, ns + '/set_grasp_mode',
                                                         callback_group=cg)
+        self.srv['rl_run'] = self.create_client(Trigger, '/rl_pilot/run', callback_group=cg)
         self.get_logger().info(f'NL vezerles kesz. LLM: {g("model")} @ {url}. '
                                'Irj a /nl_command topicra, vagy: ros2 run '
                                'dvrk_interactive_marker nl_chat')
@@ -106,6 +107,8 @@ class NlCommandNode(Node):
             if not started.startswith('OK'):
                 return started
             return self._wait_motion_done()
+        if name == 'rl_pick_and_place':          # a service maga varja meg a veget
+            return self._call('rl_run', Trigger.Request(), timeout=self.motion_timeout)
         if name == 'reset_object':
             return self._call('reset', Trigger.Request())
         return self._call(name, Trigger.Request())          # release, cancel

@@ -113,6 +113,7 @@ class MarkerServer(Node):
         self.server = InteractiveMarkerServer(self, 'dvrk_marker')
         self.menu = MenuHandler()
         self.menu.insert('Felvesz es lerak a celra', callback=self.on_menu_pick_place)
+        self.menu.insert('AI pilota: felvesz es lerak (RL)', callback=self.on_menu_rl)
         self.menu.insert('Megszakitas', callback=self.on_menu_cancel)
         self.menu.insert('Elengedes', callback=self.on_menu_drop)
         self.menu.insert('Visszaallitas', callback=self.on_menu_reset)
@@ -127,6 +128,7 @@ class MarkerServer(Node):
         # Ugyanazt csinaljak, mint a menupontok, csak service-kent.
         self.status_pub = self.create_publisher(String, '~/status', 10)
         self.create_service(Trigger, '~/pick_place', self.srv_pick_place)
+        self.rl_client = self.create_client(Trigger, '/rl_pilot/run')
         self.create_service(Trigger, '~/cancel', self.srv_cancel)
         self.create_service(Trigger, '~/release', self.srv_release)
         self.create_service(Trigger, '~/reset', self.srv_reset)
@@ -258,6 +260,15 @@ class MarkerServer(Node):
         future = self.action.send_goal_async(goal, feedback_callback=self.on_action_feedback)
         future.add_done_callback(self.on_goal_response)
         return True, 'Pick & place elinditva.'
+
+    def on_menu_rl(self, _fb):
+        """A betanitott RL pilota inditasa (rl_pilot node, /rl_pilot/run service)."""
+        if not self.rl_client.service_is_ready():
+            self.get_logger().error('Az rl_pilot node nem fut.')
+            return
+        self.get_logger().info('RL pilota inditasa...')
+        self.rl_client.call_async(Trigger.Request()).add_done_callback(
+            lambda f: self.get_logger().info(f'RL pilota eredmeny: {f.result().message}'))
 
     def on_goal_response(self, future):
         handle = future.result()

@@ -18,12 +18,16 @@ dvrk_marker_project/
     |   |-- learned_grasp.py       # a betanitott halo futtatasa numpy-val
     |   |-- llm_tools.py           # LLM eszkozok, ellenorzo reteg, Ollama kliens, agens
     |   |-- nl_command_node.py     # NODE: termeszetes nyelvu vezerles
-    |   `-- nl_chat.py             # terminalos chat a robothoz
+    |   |-- nl_chat.py             # terminalos chat a robothoz
+    |   |-- rl_env.py              # RL feladat: megfigyeles, cselekves, jutalom
+    |   |-- train_rl.py            # PPO tanitas (stable-baselines3)
+    |   |-- rl_policy.py           # a betanitott policy futtatasa numpy-val
+    |   `-- rl_pilot.py            # NODE: RL pilota (~/run service)
     |-- models/grasp_model.npz     # a betanitott sulyok
     |-- launch/dvrk_marker.launch.py
     |-- config/params.yaml
     |-- rviz/dvrk_marker.rviz
-    `-- test/                      # 41 pytest teszt
+    `-- test/                      # 49 pytest teszt
 
 Futtatas
 A) Gyors proba dVRK nelkul (fake PSM)
@@ -65,6 +69,14 @@ marker_server service-eit hivjak. Reszletek: docs/AI_LLM_VEZERLES.md
 
 ros2 launch dvrk_interactive_marker dvrk_marker.launch.py sim:=fake llm:=true
 ros2 run dvrk_interactive_marker nl_chat      # masik terminalban
+
+AI bovites: RL pilota (megerositeses tanulas, PPO)
+
+A pick & place-t egy neuralis halo probalkozassal tanulja meg (nincs kezzel
+irt fazislista). Tanitas, jutalom, futtatas: docs/AI_RL.md
+
+python3 -m dvrk_interactive_marker.train_rl    # tanitas (PyTorch + stable-baselines3 kell)
+# RViz menu: "AI pilota: felvesz es lerak (RL)", vagy: ros2 service call /rl_pilot/run std_srvs/srv/Trigger
 
 Tesztek (ROS nelkul is futnak)
 bash

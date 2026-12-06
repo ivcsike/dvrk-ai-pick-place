@@ -37,6 +37,11 @@ nl_command_node:
     motion_timeout: 120.0         # s, egy pick & place-re várás
     workspace_mm: [-100.0, 80.0, -25.0, 155.0]   # x_min, x_max, y_min, y_max (a tálca)
 
+rl_pilot:
+  ros__parameters:
+    policy_path: ''               # üres: share/dvrk_interactive_marker/models/rl_policy.npz
+    max_time: 30.0                # s, ennyi után feladja
+
 fake_psm:
   ros__parameters:
     cp_msg_type: transform        # 'pose' vagy 'transform'

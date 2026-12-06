@@ -83,6 +83,11 @@ def _setup(context):
         package=PKG, executable='psm_pick_place', name='psm_pick_place',
         output='screen', parameters=[params, common]))
 
+    # a betanitott RL pilota (ha nincs policy fajl, csak figyelmeztet)
+    actions.append(Node(
+        package=PKG, executable='rl_pilot', name='rl_pilot',
+        output='screen', parameters=[params, common]))
+
     if use_llm:
         actions.append(Node(
             package=PKG, executable='nl_command_node', name='nl_command_node',

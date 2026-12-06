@@ -32,6 +32,8 @@ setup(
             'train_grasp_model = dvrk_interactive_marker.train_grasp_model:main',
             'nl_command_node = dvrk_interactive_marker.nl_command_node:main',
             'nl_chat = dvrk_interactive_marker.nl_chat:main',
+            'rl_pilot = dvrk_interactive_marker.rl_pilot:main',
+            'train_rl = dvrk_interactive_marker.train_rl:main',
         ],
     },
 )

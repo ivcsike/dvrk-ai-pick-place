@@ -33,6 +33,12 @@ TOOLS = [
                        'amig a mozgas befejezodik, es visszaadja az eredmenyt.',
         'parameters': {'type': 'object', 'properties': {}, 'required': []}}},
     {'type': 'function', 'function': {
+        'name': 'rl_pick_and_place',
+        'description': 'Ugyanaz a feladat, mint a pick_and_place, de a robotot a megerositeses '
+                       'tanulassal (RL) betanitott neuralis halo vezeti, nem a kezzel irt '
+                       'fazislista. Akkor hasznald, ha a felhasznalo az AI/RL pilotat kéri.',
+        'parameters': {'type': 'object', 'properties': {}, 'required': []}}},
+    {'type': 'function', 'function': {
         'name': 'move_target',
         'description': 'Athelyezi a lerakasi celt (kek korong) a megadott x, y pontra, mm-ben, '
                        'a robot bazis koordinata-rendszereben. A targyat nem mozgatja.',
