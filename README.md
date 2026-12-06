@@ -15,12 +15,15 @@ dvrk_marker_project/
     |   |-- sim_core.py            # PSM mozgas + teljes pick & place ROS nelkul
     |   |-- grasp_oracle.py        # a "valosag" a tanito adatokhoz (csipesz-geometria)
     |   |-- train_grasp_model.py   # MLP tanitasa (scikit-learn)
-    |   `-- learned_grasp.py       # a betanitott halo futtatasa numpy-val
+    |   |-- learned_grasp.py       # a betanitott halo futtatasa numpy-val
+    |   |-- llm_tools.py           # LLM eszkozok, ellenorzo reteg, Ollama kliens, agens
+    |   |-- nl_command_node.py     # NODE: termeszetes nyelvu vezerles
+    |   `-- nl_chat.py             # terminalos chat a robothoz
     |-- models/grasp_model.npz     # a betanitott sulyok
     |-- launch/dvrk_marker.launch.py
     |-- config/params.yaml
     |-- rviz/dvrk_marker.rviz
-    `-- test/                      # 27 pytest teszt
+    `-- test/                      # 41 pytest teszt
 
 Futtatas
 A) Gyors proba dVRK nelkul (fake PSM)
@@ -53,6 +56,15 @@ eldontheti. Reszletek, eredmenyek es a bemutato menete: docs/AI_MEGFOGAS.md
 
 python3 -m dvrk_interactive_marker.train_grasp_model   # tanitas (scikit-learn kell)
 # RViz menu: "Megfogas mod valtasa (szabaly / tanult)", vagy params.yaml: grasp_mode: learned
+
+AI bovites: termeszetes nyelvu vezerles helyi LLM-mel (Ollama)
+
+Magyarul irt utasitasbol (pl. "valts tanult modra es vidd at a gombot") az LLM
+tool callinggal eszkozhivasokat csinal, egy ellenorzo reteg utan ezek a
+marker_server service-eit hivjak. Reszletek: docs/AI_LLM_VEZERLES.md
+
+ros2 launch dvrk_interactive_marker dvrk_marker.launch.py sim:=fake llm:=true
+ros2 run dvrk_interactive_marker nl_chat      # masik terminalban
 
 Tesztek (ROS nelkul is futnak)
 bash

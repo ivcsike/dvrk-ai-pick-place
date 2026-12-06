@@ -1,3 +1,4 @@
+import json
 import math
 
 import numpy as np
@@ -7,6 +8,7 @@ from interactive_markers import InteractiveMarkerServer, MenuHandler
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from std_msgs.msg import ColorRGBA, String
+from std_srvs.srv import SetBool, Trigger
 from tf2_ros import TransformBroadcaster
 from visualization_msgs.msg import (InteractiveMarker,
                                     InteractiveMarkerControl,
@@ -105,6 +107,8 @@ class MarkerServer(Node):
 
         self.action = ActionClient(self, PickPlace, 'pick_place')
         self._goal_handle = None
+        self._busy = False              # fut-e eppen egy pick & place
+        self._last_result = ''          # az utolso pick & place eredmenye (szoveg)
 
         self.server = InteractiveMarkerServer(self, 'dvrk_marker')
         self.menu = MenuHandler()
@@ -118,6 +122,17 @@ class MarkerServer(Node):
         self._insert_object_marker()
         self._insert_target_marker()
         self.server.applyChanges()
+
+        # ---- programbol hivhato vezerles (pl. az nl_command_node / LLM szamara)
+        # Ugyanazt csinaljak, mint a menupontok, csak service-kent.
+        self.status_pub = self.create_publisher(String, '~/status', 10)
+        self.create_service(Trigger, '~/pick_place', self.srv_pick_place)
+        self.create_service(Trigger, '~/cancel', self.srv_cancel)
+        self.create_service(Trigger, '~/release', self.srv_release)
+        self.create_service(Trigger, '~/reset', self.srv_reset)
+        self.create_service(SetBool, '~/set_grasp_mode', self.srv_set_grasp_mode)
+        self.create_subscription(Point, '~/set_place_position', self.on_set_place_position, 10)
+        self.create_timer(0.2, self._publish_status)      # 5 Hz eleg
 
         self.create_timer(self.dt, self.tick)
         self.get_logger().info(
@@ -213,12 +228,22 @@ class MarkerServer(Node):
 
     # ================================================================= menu
     def on_menu_pick_place(self, _fb):
+        self.start_pick_place()
+
+    def start_pick_place(self):
+        """Elinditja a pick & place-t. Visszater: (sikerult-e elinditani, uzenet)."""
+        if self._busy:
+            msg = 'Mar fut egy pick & place.'
+            self.get_logger().warn(msg)
+            return False, msg
         if self.obj.state == GRASPED:
-            self.get_logger().warn('A targy mar meg van fogva, elobb engedd el.')
-            return
+            msg = 'A targy mar meg van fogva, elobb engedd el.'
+            self.get_logger().warn(msg)
+            return False, msg
         if not self.action.server_is_ready():
-            self.get_logger().error('A /pick_place action szerver nem fut (psm_pick_place node).')
-            return
+            msg = 'A /pick_place action szerver nem fut (psm_pick_place node).'
+            self.get_logger().error(msg)
+            return False, msg
         goal = PickPlace.Goal()
         goal.pick_position = Point(x=float(self.obj.position[0]),
                                    y=float(self.obj.position[1]),
@@ -228,13 +253,18 @@ class MarkerServer(Node):
                                     z=float(self.place_pos[2]))
         self.get_logger().info(
             f'Pick & place: {np.round(self.obj.position, 3)} -> {np.round(self.place_pos, 3)}')
+        self._busy = True
+        self._last_result = ''
         future = self.action.send_goal_async(goal, feedback_callback=self.on_action_feedback)
         future.add_done_callback(self.on_goal_response)
+        return True, 'Pick & place elinditva.'
 
     def on_goal_response(self, future):
         handle = future.result()
         if not handle.accepted:
             self.get_logger().warn('A goal-t elutasitottak (foglalt vagy nem kesz a PSM).')
+            self._busy = False
+            self._last_result = 'elutasitva (foglalt vagy nem kesz a PSM)'
             return
         self._goal_handle = handle
         handle.get_result_async().add_done_callback(self.on_action_result)
@@ -248,6 +278,8 @@ class MarkerServer(Node):
     def on_action_result(self, future):
         res = future.result().result
         self._goal_handle = None
+        self._busy = False
+        self._last_result = res.message
         msg = f'Pick & place eredmeny: {res.message}'
         if res.success:
             self.get_logger().info(msg)
@@ -282,6 +314,67 @@ class MarkerServer(Node):
         self.obj.drop()
         self.obj.set_position(self.initial_pos)
         self._push_object_pose()
+
+    # ============================================= service-ek (programbol)
+    def srv_pick_place(self, _req, resp):
+        resp.success, resp.message = self.start_pick_place()
+        return resp
+
+    def srv_cancel(self, _req, resp):
+        if self._goal_handle is None:
+            resp.success, resp.message = False, 'Nincs futo pick & place.'
+        else:
+            self.on_menu_cancel(None)
+            resp.success, resp.message = True, 'Megszakitas kerve.'
+        return resp
+
+    def srv_release(self, _req, resp):
+        was_grasped = self.obj.state == GRASPED
+        self.obj.drop()
+        resp.success = True
+        resp.message = 'Elengedve.' if was_grasped else 'Nem volt megfogva semmi.'
+        return resp
+
+    def srv_reset(self, _req, resp):
+        if self._busy:
+            resp.success, resp.message = False, 'Fut egy pick & place, elobb szakitsd meg.'
+            return resp
+        self.on_menu_reset(None)
+        resp.success, resp.message = True, 'A targy visszakerult a kezdohelyere.'
+        return resp
+
+    def srv_set_grasp_mode(self, req, resp):
+        self.set_grasp_mode('learned' if req.data else 'rule')
+        self._insert_object_marker()
+        self.server.applyChanges()
+        resp.success = (self.grasp_mode == 'learned') == req.data
+        resp.message = f'Megfogas mod: {self.grasp_mode}'
+        return resp
+
+    def on_set_place_position(self, p):
+        """A lerakasi cel athelyezese (x, y; a z marad a talca szintjen)."""
+        self.place_pos = np.array([p.x, p.y, self.place_pos[2]], float)
+        self.server.setPose(TARGET, self._pose_at(self.place_pos))
+        self.server.applyChanges()
+        self.get_logger().info(f'Uj lerakasi cel: {np.round(self.place_pos, 3)}')
+
+    def _pose_at(self, pos):
+        pose = PoseStamped().pose
+        pose.position = Point(x=float(pos[0]), y=float(pos[1]), z=float(pos[2]))
+        pose.orientation.w = 1.0
+        return pose
+
+    def _publish_status(self):
+        """Az egesz allapot egy JSON szovegben (az LLM ezt kapja meg)."""
+        status = {
+            'object_state': self.obj.state,
+            'object_position_mm': [round(float(v) * 1000, 1) for v in self.obj.position],
+            'place_position_mm': [round(float(v) * 1000, 1) for v in self.place_pos],
+            'grasp_mode': self.grasp_mode,
+            'busy': self._busy,
+            'last_result': self._last_result,
+        }
+        self.status_pub.publish(String(data=json.dumps(status)))
 
     # ============================================================ fo ciklus
     def tick(self):

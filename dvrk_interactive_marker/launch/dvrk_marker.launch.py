@@ -13,6 +13,7 @@ Argumentumok:
   generation   Classic | Si        (alap: Classic, csak sim:=dvrk eseten)
   rviz         true | false        (sajat RViz konfig inditasa, alap: true)
   cp_msg_type  auto | pose | transform  (alap: auto)
+  llm          true | false        (termeszetes nyelvu vezerles, Ollama kell; alap: false)
 """
 
 import os
@@ -33,6 +34,7 @@ def _setup(context):
     generation = context.launch_configurations['generation']
     use_rviz = context.launch_configurations['rviz'].lower() in ('true', '1', 'yes')
     cp_type = context.launch_configurations['cp_msg_type']
+    use_llm = context.launch_configurations['llm'].lower() in ('true', '1', 'yes')
 
     share = get_package_share_directory(PKG)
     params = os.path.join(share, 'config', 'params.yaml')
@@ -81,6 +83,11 @@ def _setup(context):
         package=PKG, executable='psm_pick_place', name='psm_pick_place',
         output='screen', parameters=[params, common]))
 
+    if use_llm:
+        actions.append(Node(
+            package=PKG, executable='nl_command_node', name='nl_command_node',
+            output='screen', parameters=[params]))
+
     if use_rviz:
         actions.append(Node(
             package='rviz2', executable='rviz2', name='rviz2_dvrk_marker',
@@ -98,5 +105,7 @@ def generate_launch_description():
         DeclareLaunchArgument('generation', default_value='Classic'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('cp_msg_type', default_value='auto'),
+        DeclareLaunchArgument('llm', default_value='false',
+                              description='true: nl_command_node (LLM) inditasa'),
         OpaqueFunction(function=_setup),
     ])

@@ -29,6 +29,14 @@ psm_pick_place:
     home_position: [0.0, 0.0, -0.12]
     pick_offset: [0.0, 0.0, 0.0]  # m, szándékos hiba a megfogási pontban (pl. [0.0, 0.0, 0.006])
 
+nl_command_node:
+  ros__parameters:
+    model: qwen3.5:9b             # az Ollama modell neve (ollama list)
+    ollama_url: ''                # üres: automatikus (localhost, majd a Windows gép)
+    request_timeout: 120.0        # s
+    motion_timeout: 120.0         # s, egy pick & place-re várás
+    workspace_mm: [-100.0, 80.0, -25.0, 155.0]   # x_min, x_max, y_min, y_max (a tálca)
+
 fake_psm:
   ros__parameters:
     cp_msg_type: transform        # 'pose' vagy 'transform'
