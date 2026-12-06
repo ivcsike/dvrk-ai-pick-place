@@ -1,100 +1,105 @@
-rendszer
+# Üzleti jogi nyelvi modell, nulláról
 
-Csomagok
-dvrk_marker_project/
-|-- dvrk_marker_interfaces/        # ament_cmake - egyedi action: PickPlace.action
-`-- dvrk_interactive_marker/       # ament_python - a node-ok
-    |-- dvrk_interactive_marker/
-    |   |-- marker_server.py       # NODE: interaktiv marker + megfogas + menu (action kliens)
-    |   |-- psm_pick_place.py      # NODE: PickPlace action szerver + ~/go_home service
-    |   |-- fake_psm.py            # NODE: egyszeru PSM-szimulator (dVRK nelkuli teszthez)
-    |   |-- psm_interface.py       # PSM topicok burkolasa (PoseStamped/TransformStamped auto)
-    |   |-- grasp_logic.py         # megfogas allapotgep (ROS-fuggetlen)
-    |   |-- trajectory.py          # linearis / koriv trajektoriak (ROS-fuggetlen)
-    |   |-- pick_place_plan.py     # pick & place fazisai (ROS-fuggetlen)
-    |   |-- sim_core.py            # PSM mozgas + teljes pick & place ROS nelkul
-    |   |-- grasp_oracle.py        # a "valosag" a tanito adatokhoz (csipesz-geometria)
-    |   |-- train_grasp_model.py   # MLP tanitasa (scikit-learn)
-    |   |-- learned_grasp.py       # a betanitott halo futtatasa numpy-val
-    |   |-- llm_tools.py           # LLM eszkozok, ellenorzo reteg, Ollama kliens, agens
-    |   |-- nl_command_node.py     # NODE: termeszetes nyelvu vezerles
-    |   |-- nl_chat.py             # terminalos chat a robothoz
-    |   |-- rl_env.py              # RL feladat: megfigyeles, cselekves, jutalom
-    |   |-- train_rl.py            # PPO tanitas (stable-baselines3)
-    |   |-- rl_policy.py           # a betanitott policy futtatasa numpy-val
-    |   `-- rl_pilot.py            # NODE: RL pilota (~/run service)
-    |-- models/grasp_model.npz     # a betanitott sulyok
-    |-- launch/dvrk_marker.launch.py
-    |-- config/params.yaml
-    |-- rviz/dvrk_marker.rviz
-    `-- test/                      # 49 pytest teszt
+Egy kis, GPT-szerű nyelvi modell, amelyet teljesen nulláról tanítasz magyar
+üzleti jogi szövegeken (Ptk., Ctv., Cstv., Szt., Mt. stb.), és egy BM25
+kereső, amely a kérdéshez a releváns paragrafusokat adja a modell elé.
 
-Futtatas
-A) Gyors proba dVRK nelkul (fake PSM)
+## Mit várj tőle (őszintén)
 
-ros2 launch dvrk_interactive_marker dvrk_marker.launch.py sim:=fake
-B) A valodi dVRK kinematikai szimulatorral
+- A modell kb. 33 millió paraméteres. (Összehasonlításképp: a GPT-2 legkisebb változata
+  124 millió, a mai nagy modellek több száz milliárd.)
+- Megtanul magyarul és "jogászul" írni, és a kereső által adott paragrafusokból
+  válaszolni. A válasz mellett mindig kiírja a forrás paragrafusokat.
+- Nem fog érvelni, összetett jogi helyzetet mérlegelni, és tévedhet magabiztosan.
+  **Nem jogi tanácsadás.** A forrásokat mindig ellenőrizd.
+- A legtöbb "tudás" a keresőben van, nem a modellben. Ez szándékos, így működnek a
+  valódi jogi asszisztensek is (RAG).
 
-source ~/dvrk2_ws/install/setup.bash
-source ~/ros2_ws/install/setup.bash
-ros2 launch dvrk_interactive_marker dvrk_marker.launch.py sim:=dvrk
+## A mappa felépítése
 
-# action meghivasa kezzel, feedbackkel
-ros2 action send_goal --feedback /pick_place dvrk_marker_interfaces/action/PickPlace \
-  "{pick_position: {x: -0.05, y: 0.08, z: -0.14}, place_position: {x: 0.03, y: 0.05, z: -0.14}}"
+| Fájl | Mit csinál |
+|---|---|
+| `config.py` | Minden beállítás: jogszabálylista, modellméret, tanítási paraméterek |
+| `00_gpu_ellenorzes.py` | Ellenőrzi, hogy a PyTorch látja-e a Radeon kártyát |
+| `01_letoltes.py` | Letölti a jogszabályokat (és opcionálisan a magyar Wikipédiát) |
+| `02_tisztitas.py` | Tisztítás, §-okra bontás, kérdés-válasz párok, keresőindex |
+| `03_tokenizalo.py` | BPE tokenizáló tanítása, szöveg -> számok |
+| `modell.py` | A transformer modell (figyelem, blokkok, generálás) |
+| `04_eloretanitas.py` | Előtanítás: következő token jóslása |
+| `05_finomhangolas.py` | Finomhangolás kérdés-válasz formátumra |
+| `kereso.py` | BM25 kereső (szógyakoriság alapú) |
+| `prompt.py` | A kérdés-válasz formátum és a válaszadó függvény |
+| `06_kerdezz.py` | Kérdezz a modelltől |
+| `07_kiertekeles.py` | Mérés: perplexitás, keresőpontosság, válaszminőség |
 
-# kar a kezdopozicioba
-ros2 service call /psm_pick_place/go_home std_srvs/srv/Trigger
+## 1. Előkészület (egyszer)
 
-# a targy allapota es pozicioja
-ros2 topic echo /dvrk_marker_server/object_state
-ros2 topic echo /dvrk_marker_server/object_pose
+1. **Windows 11** kell (a ROCm PyTorch csak ezt támogatja).
+2. **AMD driver:** AMD Software: Adrenalin Edition **26.2.2** vagy újabb.
+3. **Python 3.12** (pontosan ez kell az AMD csomagjaihoz): https://www.python.org/downloads/
+   Telepítéskor pipáld be az "Add python.exe to PATH" opciót.
 
-# kezi megfogas: nyisd ki, majd zard a csipeszt, amikor a TCP a gombnel van
-ros2 topic pub --once /PSM1/jaw/servo_jp sensor_msgs/msg/JointState "{position: [0.8]}"
-ros2 topic pub --once /PSM1/jaw/servo_jp sensor_msgs/msg/JointState "{position: [0.0]}"
-AI bovites: tanult megfogas-felismero
+## 2. Telepítés (CMD-ben, a mappában állva)
 
-A megfogast kezzel irt szabaly helyett egy betanitott neuralis halo (MLP) is
-eldontheti. Reszletek, eredmenyek es a bemutato menete: docs/AI_MEGFOGAS.md
+```bat
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
 
-python3 -m dvrk_interactive_marker.train_grasp_model   # tanitas (scikit-learn kell)
-# RViz menu: "Megfogas mod valtasa (szabaly / tanult)", vagy params.yaml: grasp_mode: learned
+pip install --no-cache-dir ^
+    https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/rocm_sdk_core-7.2.1-py3-none-win_amd64.whl ^
+    https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/rocm_sdk_devel-7.2.1-py3-none-win_amd64.whl ^
+    https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/rocm_sdk_libraries_custom-7.2.1-py3-none-win_amd64.whl ^
+    https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/rocm-7.2.1.tar.gz
 
-AI bovites: termeszetes nyelvu vezerles helyi LLM-mel (Ollama)
+pip install --no-cache-dir ^
+    https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/torch-2.9.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl
 
-Magyarul irt utasitasbol (pl. "valts tanult modra es vidd at a gombot") az LLM
-tool callinggal eszkozhivasokat csinal, egy ellenorzo reteg utan ezek a
-marker_server service-eit hivjak. Reszletek: docs/AI_LLM_VEZERLES.md
+pip install -r requirements.txt
+python 00_gpu_ellenorzes.py
+```
 
-ros2 launch dvrk_interactive_marker dvrk_marker.launch.py sim:=fake llm:=true
-ros2 run dvrk_interactive_marker nl_chat      # masik terminalban
+Ha a végén kiírja a kártyád nevét (AMD Radeon RX 9070 XT), minden rendben.
+(Forrás: [AMD ROCm telepítési útmutató Windowsra](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installrad/windows/install-pytorch.html).
+Ha közben újabb verzió jött ki, az ottani parancsokat használd.)
 
-AI bovites: RL pilota (megerositeses tanulas, PPO)
+## 3. Futtatás, sorban
 
-A pick & place-t egy neuralis halo probalkozassal tanulja meg (nincs kezzel
-irt fazislista). Tanitas, jutalom, futtatas: docs/AI_RL.md
+| Parancs | Mit csinál | Időtartam |
+|---|---|---|
+| `python 01_letoltes.py --wiki 500` | jogszabályok + 500 MB magyar Wikipédia | 20-40 perc |
+| `python 02_tisztitas.py` | tisztítás, §-ok, kérdések, kereső | pár másodperc |
+| `python 03_tokenizalo.py` | tokenizáló és tokenizálás | 5-15 perc |
+| `python 04_eloretanitas.py --gyors` | rövid próba, fut-e a GPU-n | 1-2 perc |
+| `python 04_eloretanitas.py` | az igazi előtanítás | nagyjából 1,5-3 óra |
+| `python 05_finomhangolas.py` | kérdés-válasz finomhangolás | 30-60 perc |
+| `python 07_kiertekeles.py` | mérés | pár perc |
+| `python 06_kerdezz.py` | kérdezz! | |
 
-python3 -m dvrk_interactive_marker.train_rl    # tanitas (PyTorch + stable-baselines3 kell)
-# RViz menu: "AI pilota: felvesz es lerak (RL)", vagy: ros2 service call /rl_pilot/run std_srvs/srv/Trigger
+Az időtartamok becslések; a pontos sebességet a tanítás kiírja (token/s).
+Ha megszakad az előtanítás: `python 04_eloretanitas.py --folytat`.
 
-Tesztek (ROS nelkul is futnak)
-bash
-cd ~/ros2_ws/src/dvrk_marker_project/dvrk_interactive_marker
-python3 -m pytest test/ -v
-ROS kommunikacio osszefoglalva
-Nev	Tipus	Ki -> ki
-/PSM1/measured_cp	topic (TransformStamped vagy PoseStamped)	dVRK/fake -> marker_server, psm_pick_place
-/PSM1/jaw/measured_js	topic sensor_msgs/JointState	dVRK/fake -> marker_server, psm_pick_place
-/PSM1/servo_cp	topic	psm_pick_place -> dVRK/fake
-/PSM1/jaw/servo_jp	topic sensor_msgs/JointState	psm_pick_place -> dVRK/fake
-/dvrk_marker/*	interaktiv marker protokoll	marker_server <-> RViz
-/pick_place	action dvrk_marker_interfaces/PickPlace	marker_server (kliens) -> psm_pick_place (szerver)
-/psm_pick_place/go_home	service std_srvs/Trigger	barki -> psm_pick_place
-/dvrk_marker_server/object_pose	topic PoseStamped	marker_server -> barki
-/dvrk_marker_server/object_state	topic String	marker_server -> barki
-/dvrk_marker_server/scene	topic MarkerArray	marker_server -> RViz
-TF PSM1_base_link -> graspable_object, -> camera	tf2	marker_server, static publisher
-Parameterek
+Mit figyelj tanítás közben:
+- A **veszteség** (loss) induláskor kb. 9,7 (= ln 16000, vagyis tippelés), és csökkennie kell.
+- Ha a **val_jog** veszteség elkezd nőni, miközben a tanító csökken: túltanulás (bemagolás).
+  Ilyenkor kevesebb lépés, nagyobb dropout vagy több adat segít.
+- A **minta** szöveg az előtanítás során egyre értelmesebb lesz.
 
-Minden fontos ertek a config/params.yaml-ban van: kezdo- es celpozicio, megfogasi sugar, a csipesz kuszobei (hiszterezis), sebessegek, a megkozelitesi magassag. A --symlink-install miatt a modositashoz nem kell ujrabuildelni.
+## Kísérletezési ötletek
+
+- Nagyobb modell: `config.py`-ban `n_layer=12, n_embd=768` (~100M paraméter, kb. 3x lassabb).
+  Ha elfogy a VRAM, csökkentsd a `batch_size`-t és növeld a `grad_accum`-ot.
+- Több jogszabály: bővítsd a `JOGSZABALYOK` listát (az azonosító a njt.jog.gov.hu URL vége).
+- Saját anyag: `.txt` fájlok az `adat/nyers/sajat/` mappába (pl. anonimizált bírósági döntések
+  a birosag.hu-ról); saját, kézzel írt kérdés-válasz párok az `adat/nyers/sajat_qa.jsonl`-ba
+  (`{"kerdes": "...", "valasz": "..."}` soronként). A kézzel írt párok érik a legtöbbet.
+
+## Hibaelhárítás
+
+- **`torch.cuda.is_available()` False:** driver verzió, Windows 11, Python 3.12 ellenőrzése;
+  a venv aktív-e (`.venv\Scripts\activate`).
+- **"FIGYELEM, alig van '§' a szövegben" a letöltésnél:** megváltozhatott a Jogszabálytár
+  oldala. A mentett `.HIBA.html` fájlt küldd el, és igazítunk a kódon.
+- **Elfogy a VRAM (out of memory):** `batch_size` felezése, `grad_accum` duplázása.
+- **Lassú tanítás:** `config.py`-ban `compile=True` kipróbálható, de Windows/ROCm alatt
+  valószínűleg nem működik.
