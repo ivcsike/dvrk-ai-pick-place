@@ -15,6 +15,8 @@ from visualization_msgs.msg import (InteractiveMarker,
 
 from dvrk_interactive_marker.grasp_logic import (FALLING, FREE, GRASPED,
                                                  GraspableObject)
+from dvrk_interactive_marker.learned_grasp import (GraspClassifier,
+                                                   default_model_path)
 from dvrk_interactive_marker.psm_interface import PsmInterface
 from dvrk_marker_interfaces.action import PickPlace
 
@@ -61,6 +63,8 @@ class MarkerServer(Node):
         p('rate', 50.0)                              # Hz
         p('tcp_offset', [0.0, 0.0, 0.0])             # m, measured_cp -> csipesz hegye
         p('marker_update_rate', 50.0)                # Hz, a megfogott gomb RViz-frissitese
+        p('grasp_mode', 'rule')                      # 'rule' (kezzel irt) | 'learned' (MLP)
+        p('grasp_model_path', '')                    # ures: share/<csomag>/models/grasp_model.npz
 
         g = self.get_parameter
         self.frame = g('frame_id').value
@@ -78,6 +82,17 @@ class MarkerServer(Node):
             jaw_open=g('jaw_open_threshold').value,
             floor_z=g('floor_z').value, gravity=g('gravity').value)
         self._last_state = None
+
+        # tanult megfogas-felismero (ha nincs modell fajl, csak a szabaly mukodik)
+        self.classifier = None
+        model_path = g('grasp_model_path').value or default_model_path()
+        try:
+            self.classifier = GraspClassifier.load(model_path)
+            self.get_logger().info(f'Megfogas modell betoltve: {model_path}')
+        except OSError:
+            self.get_logger().warn(f'Nincs megfogas modell ({model_path}), csak a szabaly megy. '
+                                   'Tanitas: python3 -m dvrk_interactive_marker.train_grasp_model')
+        self.set_grasp_mode(g('grasp_mode').value)
 
         # a marker szerver csak OLVASSA a PSM-et, nem vezerli
         self.psm = PsmInterface(self, g('psm_ns').value, g('cp_msg_type').value,
@@ -97,6 +112,8 @@ class MarkerServer(Node):
         self.menu.insert('Megszakitas', callback=self.on_menu_cancel)
         self.menu.insert('Elengedes', callback=self.on_menu_drop)
         self.menu.insert('Visszaallitas', callback=self.on_menu_reset)
+        self.menu.insert('Megfogas mod valtasa (szabaly / tanult)',
+                         callback=self.on_menu_toggle_mode)
 
         self._insert_object_marker()
         self._insert_target_marker()
@@ -112,7 +129,8 @@ class MarkerServer(Node):
         im = InteractiveMarker()
         im.header.frame_id = self.frame
         im.name = OBJECT
-        im.description = 'Targy (' + STATE_TEXT[self.obj.state] + ')'
+        mode = 'tanult' if self.obj.classifier is not None else 'szabaly'
+        im.description = f'Targy ({STATE_TEXT[self.obj.state]}, megfogas: {mode})'
         im.scale = 0.03
         im.pose.position = Point(x=float(self.obj.position[0]),
                                  y=float(self.obj.position[1]),
@@ -244,6 +262,22 @@ class MarkerServer(Node):
     def on_menu_drop(self, _fb):
         self.obj.drop()
 
+    def set_grasp_mode(self, mode):
+        if mode == 'learned' and self.classifier is None:
+            self.get_logger().error('Tanult mod kerve, de nincs betoltott modell -> szabaly.')
+            mode = 'rule'
+        if mode not in ('rule', 'learned'):
+            raise ValueError(f"grasp_mode: 'rule' vagy 'learned' lehet, nem '{mode}'")
+        self.grasp_mode = mode
+        self.obj.classifier = self.classifier if mode == 'learned' else None
+        self.get_logger().info('Megfogas mod: ' +
+                               ('TANULT MODELL (MLP)' if mode == 'learned' else 'kezzel irt szabaly'))
+
+    def on_menu_toggle_mode(self, _fb):
+        self.set_grasp_mode('rule' if self.grasp_mode == 'learned' else 'learned')
+        self._insert_object_marker()      # a felirat mutatja a modot
+        self.server.applyChanges()
+
     def on_menu_reset(self, _fb):
         self.obj.drop()
         self.obj.set_position(self.initial_pos)
@@ -341,7 +375,7 @@ class MarkerServer(Node):
 
             line = base(3, Marker.LINE_LIST)
             line.scale.x = 0.0005
-            close = self.obj.distance_to(tp) <= self.obj.grasp_radius
+            close = self.obj.in_grasp_zone(tp)      # szabaly vagy tanult modell
             line.color = ColorRGBA(r=0.1, g=1.0, b=0.1, a=0.9) if close \
                 else ColorRGBA(r=0.6, g=0.6, b=0.6, a=0.5)
             line.points = [tcp.pose.position, pose.pose.position]

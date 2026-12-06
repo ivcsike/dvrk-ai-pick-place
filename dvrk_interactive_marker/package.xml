@@ -22,6 +22,9 @@
   <exec_depend>rviz2</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
+  <!-- csak a modell tanitasahoz (train_grasp_model), a futo node-oknak nem kell -->
+  <test_depend>python3-sklearn</test_depend>
+  <test_depend>python3-matplotlib</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

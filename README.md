@@ -11,11 +11,16 @@ dvrk_marker_project/
     |   |-- psm_interface.py       # PSM topicok burkolasa (PoseStamped/TransformStamped auto)
     |   |-- grasp_logic.py         # megfogas allapotgep (ROS-fuggetlen)
     |   |-- trajectory.py          # linearis / koriv trajektoriak (ROS-fuggetlen)
-    |   `-- pick_place_plan.py     # pick & place fazisai (ROS-fuggetlen)
+    |   |-- pick_place_plan.py     # pick & place fazisai (ROS-fuggetlen)
+    |   |-- sim_core.py            # PSM mozgas + teljes pick & place ROS nelkul
+    |   |-- grasp_oracle.py        # a "valosag" a tanito adatokhoz (csipesz-geometria)
+    |   |-- train_grasp_model.py   # MLP tanitasa (scikit-learn)
+    |   `-- learned_grasp.py       # a betanitott halo futtatasa numpy-val
+    |-- models/grasp_model.npz     # a betanitott sulyok
     |-- launch/dvrk_marker.launch.py
     |-- config/params.yaml
     |-- rviz/dvrk_marker.rviz
-    `-- test/test_logic.py         # 16 pytest teszt
+    `-- test/                      # 27 pytest teszt
 
 Futtatas
 A) Gyors proba dVRK nelkul (fake PSM)
@@ -41,6 +46,14 @@ ros2 topic echo /dvrk_marker_server/object_pose
 # kezi megfogas: nyisd ki, majd zard a csipeszt, amikor a TCP a gombnel van
 ros2 topic pub --once /PSM1/jaw/servo_jp sensor_msgs/msg/JointState "{position: [0.8]}"
 ros2 topic pub --once /PSM1/jaw/servo_jp sensor_msgs/msg/JointState "{position: [0.0]}"
+AI bovites: tanult megfogas-felismero
+
+A megfogast kezzel irt szabaly helyett egy betanitott neuralis halo (MLP) is
+eldontheti. Reszletek, eredmenyek es a bemutato menete: docs/AI_MEGFOGAS.md
+
+python3 -m dvrk_interactive_marker.train_grasp_model   # tanitas (scikit-learn kell)
+# RViz menu: "Megfogas mod valtasa (szabaly / tanult)", vagy params.yaml: grasp_mode: learned
+
 Tesztek (ROS nelkul is futnak)
 bash
 cd ~/ros2_ws/src/dvrk_marker_project/dvrk_interactive_marker

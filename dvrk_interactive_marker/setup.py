@@ -15,6 +15,7 @@ setup(
         (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
         (os.path.join('share', package_name, 'rviz'), glob('rviz/*.rviz')),
+        (os.path.join('share', package_name, 'models'), glob('models/*.npz')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -28,6 +29,7 @@ setup(
             'marker_server = dvrk_interactive_marker.marker_server:main',
             'psm_pick_place = dvrk_interactive_marker.psm_pick_place:main',
             'fake_psm = dvrk_interactive_marker.fake_psm:main',
+            'train_grasp_model = dvrk_interactive_marker.train_grasp_model:main',
         ],
     },
 )

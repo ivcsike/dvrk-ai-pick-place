@@ -37,6 +37,7 @@ class PsmPickPlace(Node):
         p('settle_time', 0.3)          # s, varakozas csipesz-mozgas utan
         p('home_position', [0.0, 0.0, -0.12])
         p('tcp_offset', [0.0, 0.0, 0.0])   # m, measured_cp -> csipesz hegye
+        p('pick_offset', [0.0, 0.0, 0.0])  # m, szandekos hiba a megfogasi pontban (kiserlethez)
 
         self.cg = ReentrantCallbackGroup()
         self.psm = PsmInterface(self, self.get_parameter('psm_ns').value,
@@ -80,6 +81,7 @@ class PsmPickPlace(Node):
         try:
             g = goal_handle.request
             pick = np.array([g.pick_position.x, g.pick_position.y, g.pick_position.z])
+            pick = pick + np.array(self.par('pick_offset'), float)   # pl. kalibracios hiba
             place = np.array([g.place_position.x, g.place_position.y, g.place_position.z])
             phases = plan_pick_place(
                 pick, place, self.par('approach_height'),

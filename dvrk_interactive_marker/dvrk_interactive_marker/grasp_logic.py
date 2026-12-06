@@ -8,7 +8,7 @@ FALLING = 'FALLING'
 class GraspableObject:
 
     def __init__(self, position, grasp_radius=0.008, jaw_closed=0.3,
-                 jaw_open=0.5, floor_z=-0.14, gravity=9.81):
+                 jaw_open=0.5, floor_z=-0.14, gravity=9.81, classifier=None):
         if jaw_closed >= jaw_open:
             raise ValueError('jaw_closed legyen kisebb, mint jaw_open')
         self.position = np.asarray(position, dtype=float).reshape(3).copy()
@@ -17,6 +17,9 @@ class GraspableObject:
         self.jaw_open = jaw_open
         self.floor_z = floor_z
         self.gravity = gravity
+        # None: kezzel irt szabaly (gomb a TCP korul, grasp_radius sugarral)
+        # kulonben egy tanult modell dont (learned_grasp.GraspClassifier)
+        self.classifier = classifier
 
         self.state = FREE
         self._offset = np.zeros(3)     # targy - TCP a megfogas pillanataban
@@ -26,6 +29,17 @@ class GraspableObject:
     # ------------------------------------------------------------------ API
     def distance_to(self, tcp_position):
         return float(np.linalg.norm(np.asarray(tcp_position, float) - self.position))
+
+    def in_grasp_zone(self, tcp_position):
+        """A targy a csipesz pofai kozott van-e, vagyis zarasra megfogna-e.
+
+        Ez az egyetlen pont, ahol a szabaly es a tanult modell kulonbozik:
+        az allapotgep (nyitva volt -> zar -> GRASPED) mindket esetben ugyanaz.
+        """
+        tcp = np.asarray(tcp_position, float).reshape(3)
+        if self.classifier is None:
+            return self.distance_to(tcp) <= self.grasp_radius
+        return self.classifier.predict(self.position - tcp)
 
     def set_position(self, position):
         """Kezi mozgatas (az RViz-es huzasbol). Megfogott targyat nem lehet
@@ -55,7 +69,7 @@ class GraspableObject:
             if (tcp is not None and jaw_angle is not None
                     and jaw_angle < self.jaw_closed
                     and self._jaw_was_open
-                    and self.distance_to(tcp) <= self.grasp_radius):
+                    and self.in_grasp_zone(tcp)):
                 self.state = GRASPED
                 self._offset = self.position - tcp
                 event = 'grasped'
